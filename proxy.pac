@@ -374,7 +374,13 @@ function FindProxyForURL(url, host) {
             return "DIRECT";
         }
 
-        // 黑名单模式：特定国外网站走代理
+        // 检查是否在家庭网络环境中
+        if (!isHomeNetwork()) {
+            // 不在家庭网络，全部直连（避免在其他网络使用代理）
+            return "DIRECT";
+        }
+
+        // 在家庭网络中：黑名单模式，特定国外网站走代理
         if (isInAbroad(host)) {
             return "PROXY 192.168.1.2:7897; DIRECT";
         }
@@ -391,4 +397,75 @@ function FindProxyForURL(url, host) {
 // 检查是否为IPv6地址的辅助函数
 function isIPv6Address(host) {
     return host.indexOf(':') !== -1;
+}
+
+// 检查是否在家庭网络环境中的函数
+function isHomeNetwork() {
+    try {
+        // 方法1: 通过本地IP地址段检测
+        var myIpAddress = getCurrentIPAddress();
+        if (myIpAddress) {
+            // 检查是否在常见的家庭网络IP段
+            if (isInNet(myIpAddress, "192.168.1.0", "255.255.255.0") ||  // 192.168.1.x 网段
+                isInNet(myIpAddress, "192.168.0.0", "255.255.255.0") ||  // 192.168.0.x 网段
+                isInNet(myIpAddress, "10.0.0.0", "255.255.255.0") ||     // 10.0.0.x 网段
+                isInNet(myIpAddress, "172.16.0.0", "255.255.255.0")) {    // 172.16.x 网段
+                return true;
+            }
+        }
+
+        // 方法2: 通过检测代理服务器是否可达
+        var proxyHost = "192.168.1.2";
+        var proxyPort = 7897;
+
+        // 尝试解析代理服务器地址
+        var proxyResolved = dnsResolve(proxyHost);
+        if (proxyResolved && isInNet(proxyResolved, "192.168.0.0", "255.255.0.0")) {
+            return true;
+        }
+
+        // 方法3: 通过检测特定家庭网络设备或服务
+        // 检测常见的路由器管理页面地址
+        var routerIPs = [
+            "192.168.1.1",    // 常见路由器地址
+            "192.168.0.1",    // 另一个常见路由器地址
+            "192.168.31.1",   // 小米路由器
+            "192.168.68.1",   // 华为路由器
+            "192.168.3.1",    // TP-Link路由器
+            "192.168.50.1"    // 其他路由器
+        ];
+
+        for (var i = 0; i < routerIPs.length; i++) {
+            var resolved = dnsResolve(routerIPs[i]);
+            if (resolved && isInNet(resolved, routerIPs[i], "255.255.255.255")) {
+                return true;
+            }
+        }
+
+        return false;
+    } catch (e) {
+        // 检测失败时，默认不在家庭网络（更安全的选择）
+        return false;
+    }
+}
+
+// 获取当前网络IP地址的函数
+function getCurrentIPAddress() {
+    try {
+        // 尝试解析一个外部域名来获取本地IP
+        var resolved = dnsResolve("myip.opendns.com");
+        if (resolved) {
+            return resolved;
+        }
+
+        // 备用方法：解析本地主机名
+        var localIP = dnsResolve("localhost");
+        if (localIP && localIP !== "127.0.0.1") {
+            return localIP;
+        }
+
+        return null;
+    } catch (e) {
+        return null;
+    }
 }
